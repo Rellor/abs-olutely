@@ -1,0 +1,91 @@
+"use client";
+import { useState } from "react";
+import { EX_BY_ID } from "@/lib/exercises";
+import { totalSeconds } from "@/lib/generator";
+import type { Block, Plan } from "@/lib/types";
+import { HowTo } from "./HowTo";
+import { fmtTime, prescription } from "./format";
+
+const BLOCK_LABEL: Record<Block, string> = { warmup: "Warm-up", main: "Workout", stretch: "Stretch" };
+
+export function Timeline({ plan }: { plan: Plan }) {
+  const total = totalSeconds(plan) || 1;
+  const blocks = (["warmup", "main", "stretch"] as Block[])
+    .map((b) => ({ b, t: plan.items.filter((x) => x.block === b).reduce((a, x) => a + x.est, 0) }))
+    .filter((x) => x.t > 0);
+  return (
+    <div className="timeline" aria-hidden>
+      <div className="bar">
+        {plan.items.map((it) => (
+          <span key={it.uid} data-cat={EX_BY_ID[it.exId]?.category} style={{ flexGrow: it.est }} />
+        ))}
+      </div>
+      <div className="bar-labels">
+        {blocks.map((x) => (
+          <span key={x.b} style={{ flexGrow: x.t }}>
+            {BLOCK_LABEL[x.b]} <em>{fmtTime(x.t)}</em>
+          </span>
+        ))}
+      </div>
+      <p className="total">{Math.round(total / 60)} minutes</p>
+    </div>
+  );
+}
+
+export function PlanView({
+  plan,
+  onSwap,
+  onNever,
+  readOnly,
+}: {
+  plan: Plan;
+  onSwap?: (uid: string) => void;
+  onNever?: (uid: string) => void;
+  readOnly?: boolean;
+}) {
+  const [open, setOpen] = useState<string | null>(null);
+  const blocks = (["warmup", "main", "stretch"] as Block[]).filter((b) => plan.items.some((x) => x.block === b));
+
+  if (!plan.items.length) {
+    return <p className="empty">No exercises fit these settings. Allow more tools, skip fewer exercises, or turn off “No jumping”.</p>;
+  }
+
+  return (
+    <div className="plan">
+      {blocks.map((b) => (
+        <section key={b} className="block">
+          <h3>{BLOCK_LABEL[b]}</h3>
+          <ol>
+            {plan.items
+              .filter((x) => x.block === b)
+              .map((it) => {
+                const ex = EX_BY_ID[it.exId];
+                if (!ex) return null;
+                const isOpen = open === it.uid;
+                return (
+                  <li key={it.uid} className="item" data-cat={ex.category}>
+                    <button className="item-head" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : it.uid)}>
+                      <span className="swatch" />
+                      <span className="item-name">{ex.name}</span>
+                      <span className="item-rx">{prescription(it)}</span>
+                    </button>
+                    {isOpen && (
+                      <div className="item-body">
+                        <HowTo ex={ex} />
+                        {!readOnly && (
+                          <div className="item-actions">
+                            <button className="btn small" onClick={() => onSwap?.(it.uid)}>Swap for another</button>
+                            <button className="btn small ghost" onClick={() => onNever?.(it.uid)}>Never suggest this</button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+          </ol>
+        </section>
+      ))}
+    </div>
+  );
+}
