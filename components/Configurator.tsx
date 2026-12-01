@@ -16,13 +16,19 @@ export const FOCUS: { v: Focus; label: string }[] = [
   { v: "legs", label: "Legs & bum" },
 ];
 
+const DANCE_HINT: Record<number, string> = {
+  1: "Gentle pace, no jumping, long breaks",
+  2: "Steady pace, medium breaks",
+  3: "Big moves, longer dances, short breaks",
+};
+
 export const INTENSITY: { v: Intensity; label: string; hint: string }[] = [
   { v: 1, label: "Easy", hint: "Light weights, no jumping, long rests" },
   { v: 2, label: "Medium", hint: "Steady pace, medium weights" },
   { v: 3, label: "Hard", hint: "Heavier weights, more sets, short rests" },
 ];
 
-const TIMES = [15, 20, 30, 45, 60, 90];
+const TIMES = [10, 15, 20, 30, 45, 60, 90];
 
 function Toggle({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
@@ -73,7 +79,7 @@ export function Configurator({ cfg, set, onMake }: { cfg: Config; set: (c: Confi
   };
 
   const noKind = !cfg.strength && !cfg.cardio && !cfg.dance;
-  const byWeight = cfg.loadMode === "weight";
+  const byWeight = cfg.loadMode === "weight" && !cfg.dance;
 
   return (
     <form className="config" onSubmit={(e) => { e.preventDefault(); onMake(); }}>
@@ -85,34 +91,38 @@ export function Configurator({ cfg, set, onMake }: { cfg: Config; set: (c: Confi
         </div>
       </Step>
 
-      <Step n={2} title="What do you feel like doing?" sub="Pick one or more.">
+      <Step n={2} title="What do you feel like doing?" sub="Dance is its own session. Strength and cardio can be mixed.">
         <div className="kinds">
-          <Kind on={cfg.strength} onClick={() => up({ strength: !cfg.strength })} title="Strength" hint="Get stronger" />
-          <Kind on={cfg.cardio} onClick={() => up({ cardio: !cfg.cardio })} title="Cardio" hint="Get your heart going" />
-          <Kind on={cfg.dance} onClick={() => up({ dance: !cfg.dance })} title="Dance" hint="Move to the music" />
+          <Kind on={!cfg.dance && cfg.strength} onClick={() => up({ dance: false, strength: cfg.dance ? true : !cfg.strength })} title="Strength" hint="Get stronger" />
+          <Kind on={!cfg.dance && cfg.cardio} onClick={() => up({ dance: false, cardio: !cfg.cardio, strength: cfg.dance ? false : cfg.strength })} title="Cardio" hint="Get your heart going" />
+          <Kind on={cfg.dance} onClick={() => up({ dance: true })} title="Dance" hint="Dance moves and what makes you a better dancer" />
         </div>
         {noKind && <p className="hint">Nothing picked, so we’ll use Strength.</p>}
       </Step>
 
-      <Step n={3} title="Which body parts?" sub="Pick one or more, or leave it on whole body.">
-        <div className="chips">
-          {FOCUS.map((f) => (
-            <Toggle key={f.v} on={cfg.focus.includes(f.v)} onClick={() => toggleFocus(f.v)}>
-              {f.label}
-            </Toggle>
-          ))}
-        </div>
-      </Step>
+      {!cfg.dance && (
+        <Step n={3} title="Which body parts?" sub="Pick one or more, or leave it on whole body.">
+          <div className="chips">
+            {FOCUS.map((f) => (
+              <Toggle key={f.v} on={cfg.focus.includes(f.v)} onClick={() => toggleFocus(f.v)}>
+                {f.label}
+              </Toggle>
+            ))}
+          </div>
+        </Step>
+      )}
 
-      <Step n={4} title="What equipment do you have?" sub="No equipment? Leave both off. You’ll still get a full workout.">
-        <div className="chips">
-          <Toggle on={cfg.dumbbells} onClick={() => up({ dumbbells: !cfg.dumbbells })}>Dumbbells</Toggle>
-          <Toggle on={cfg.band} onClick={() => up({ band: !cfg.band })}>Resistance band</Toggle>
-        </div>
-      </Step>
+      {!cfg.dance && (
+        <Step n={4} title="What equipment do you have?" sub="No equipment? Leave both off. You’ll still get a full workout.">
+          <div className="chips">
+            <Toggle on={cfg.dumbbells} onClick={() => up({ dumbbells: !cfg.dumbbells })}>Dumbbells</Toggle>
+            <Toggle on={cfg.band} onClick={() => up({ band: !cfg.band })}>Resistance band</Toggle>
+          </div>
+        </Step>
+      )}
 
-      {!byWeight && (
-        <Step n={5} title="How hard should it be?">
+      {(!byWeight || cfg.dance) && (
+        <Step n={cfg.dance ? 3 : 5} title={cfg.dance ? "How energetic?" : "How hard should it be?"}>
           <div className="intensity">
             {INTENSITY.map((x) => (
               <button
@@ -123,7 +133,7 @@ export function Configurator({ cfg, set, onMake }: { cfg: Config; set: (c: Confi
                 onClick={() => up({ intensity: x.v })}
               >
                 <span className="level-name">{x.label}</span>
-                <span className="level-hint">{x.hint}</span>
+                <span className="level-hint">{cfg.dance ? DANCE_HINT[x.v] : x.hint}</span>
               </button>
             ))}
           </div>
@@ -142,6 +152,7 @@ export function Configurator({ cfg, set, onMake }: { cfg: Config; set: (c: Confi
             </div>
           </div>
 
+          {!cfg.dance && (
           <div className="opt">
             <p className="opt-title">Pick weights yourself</p>
             <div className="chips">
@@ -164,6 +175,7 @@ export function Configurator({ cfg, set, onMake }: { cfg: Config; set: (c: Confi
               </label>
             )}
           </div>
+          )}
 
           <div className="opt">
             <p className="opt-title">Exercises you never want</p>

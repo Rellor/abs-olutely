@@ -113,7 +113,7 @@ export function estimate(item: Omit<PlanItem, "est">): number {
 }
 
 function effIntensity(cfg: Config): Intensity {
-  return cfg.loadMode === "weight" ? 2 : cfg.intensity;
+  return cfg.loadMode === "weight" && !cfg.dance ? 2 : cfg.intensity;
 }
 
 export function makeItem(ex: Exercise, block: Block, cfg: Config): PlanItem {
@@ -193,18 +193,53 @@ function fill(
   return out;
 }
 
+// Exercises that make you a better dancer: balance, core, leg strength, hips, flexibility.
+const DANCE_SUPPORT = [
+  "curtsy-lunge", "sumo-squat", "reverse-lunge", "calf-raise", "single-leg-bridge", "glute-bridge",
+  "plank", "side-plank", "dead-bug", "bird-dog", "hollow-hold", "leg-raises", "step-up", "wall-sit",
+  "superman", "bicycle-crunch", "squat",
+];
+const DANCE_STRETCH = [
+  "hip-flexor-stretch", "hamstring-stretch", "butterfly", "pigeon", "forward-fold", "figure-four",
+  "quad-stretch", "calf-stretch", "happy-baby", "childs-pose", "spinal-twist", "standing-side-bend", "thread-needle",
+];
+
+function generateDance(cfg: Config): Plan {
+  const I = effIntensity(cfg);
+  const total = cfg.minutes * 60;
+  const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+  const warmT = cfg.warmup ? clamp(total * 0.15, 90, 600) : 0;
+  const stretchT = cfg.stretch ? clamp(total * 0.15, 90, 600) : 0;
+  const mainT = Math.max(120, total - warmT - stretchT);
+  const pool = basePool({ ...cfg, dumbbells: false, band: false }, I);
+  const used = new Set<string>();
+  const pickIn = (cats: Category[], ids?: string[]) => () => {
+    const cand = pool.filter((x) => cats.includes(x.category) && !used.has(x.id) && (!ids || ids.includes(x.id)));
+    return weightedPick(cand, cfg, ALL_PARTS, I);
+  };
+  const items: PlanItem[] = [];
+  if (cfg.warmup) items.push(...fill(warmT, pickIn(["dance-warmup"]), "warmup", cfg, used));
+  // Dance moves first, then a short block of strength and balance work that helps dancing.
+  const supportT = mainT * 0.25;
+  items.push(...fill(mainT - supportT, pickIn(["dance"]), "main", cfg, used));
+  items.push(...fill(supportT, pickIn(["bodyweight"], DANCE_SUPPORT), "main", cfg, used));
+  if (cfg.stretch) items.push(...fill(stretchT, pickIn(["stretch"], DANCE_STRETCH), "stretch", cfg, used));
+  return { id: uid(), name: planName(cfg), createdAt: Date.now(), config: cfg, items };
+}
+
 export function generate(cfg: Config): Plan {
+  if (cfg.dance) return generateDance(cfg);
   const I = effIntensity(cfg);
   const total = cfg.minutes * 60;
   const parts = targetParts(cfg.focus);
   const pool = basePool(cfg, I);
   const used = new Set<string>();
-  const kinds = (["strength", "cardio", "dance"] as const).filter((k) => cfg[k]);
+  const kinds = (["strength", "cardio"] as const).filter((k) => cfg[k]);
   if (!kinds.length) kinds.push("strength" as never);
 
   const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
-  const warmT = cfg.warmup ? clamp(total * 0.15, 160, 600) : 0;
-  const stretchT = cfg.stretch ? clamp(total * 0.15, 150, 600) : 0;
+  const warmT = cfg.warmup ? clamp(total * 0.15, 90, 600) : 0;
+  const stretchT = cfg.stretch ? clamp(total * 0.15, 90, 600) : 0;
   const mainT = Math.max(120, total - warmT - stretchT);
 
   const pickFrom = (cats: Category[], preferFocus = true) => () => {
@@ -216,8 +251,7 @@ export function generate(cfg: Config): Plan {
   const items: PlanItem[] = [];
 
   if (cfg.warmup) {
-    const danceOnly = cfg.dance && !cfg.strength && !cfg.cardio;
-    const cats: Category[] = danceOnly ? ["dance-warmup"] : cfg.dance ? ["dance-warmup", "warmup"] : ["warmup"];
+    const cats: Category[] = ["warmup"];
     items.push(...fill(warmT, pickFrom(cats), "warmup", cfg, used));
   }
 
@@ -249,7 +283,8 @@ export function generate(cfg: Config): Plan {
 }
 
 export function planName(cfg: Config) {
-  const kinds = [cfg.strength && "strength", cfg.cardio && "cardio", cfg.dance && "dance"].filter(Boolean) as string[];
+  if (cfg.dance) return `${cfg.minutes}-min dance session`;
+  const kinds = [cfg.strength && "strength", cfg.cardio && "cardio"].filter(Boolean) as string[];
   const focus = cfg.focus.includes("full") ? "full body" : cfg.focus.join(" + ");
   return `${cfg.minutes}-min ${kinds.join(" & ") || "workout"}, ${focus}`;
 }
@@ -264,7 +299,9 @@ export function swapItem(plan: Plan, itemUid: string, cfg: Config): Plan {
   const strengthCats: Category[] = ["bodyweight", "dumbbell", "band"];
   const sameGroup = (x: Exercise) =>
     strengthCats.includes(old.category) ? strengthCats.includes(x.category) : x.category === old.category;
-  const pool = basePool(cfg, I).filter((x) => sameGroup(x) && !used.has(x.id));
+  const inDance = (x: Exercise) =>
+    !cfg.dance || x.category === "dance" || x.category === "dance-warmup" || DANCE_SUPPORT.includes(x.id) || DANCE_STRETCH.includes(x.id);
+  const pool = basePool(cfg.dance ? { ...cfg, dumbbells: false, band: false } : cfg, I).filter((x) => sameGroup(x) && inDance(x) && !used.has(x.id));
   const overlap = pool.filter((x) => x.parts.some((p) => old.parts.includes(p)));
   const ex = weightedPick(overlap.length ? overlap : pool, cfg, parts, I);
   if (!ex) return plan;

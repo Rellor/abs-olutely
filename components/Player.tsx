@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { EX_BY_ID } from "@/lib/exercises";
 import type { Plan } from "@/lib/types";
 import { HowTo } from "./HowTo";
+import { Motion } from "./Motion";
 
 type Step = { kind: "work" | "rest"; exId: string; label: string; seconds?: number; reps?: number; detail: string };
 
@@ -94,6 +95,7 @@ export function Player({ plan, onClose }: { plan: Plan; onClose: () => void }) {
       <div className="progress"><span style={{ width: `${progress}%` }} /></div>
       <p className="player-detail">{step.detail}</p>
       <h2 className="player-name">{step.label}</h2>
+      {ex && step.kind === "work" && <div className="player-fig"><Motion id={ex.id} /></div>}
       <div className="player-count" aria-live="polite">
         {step.seconds != null ? `${left ?? step.seconds}` : `${step.reps}`}
         <small>{step.seconds != null ? "seconds left" : "reps"}</small>

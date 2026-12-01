@@ -263,3 +263,20 @@ button { cursor: pointer; }
 .item-rx { grid-column: 2; }
 .item-more { grid-column: 3; grid-row: 1 / span 2; color: var(--accent); font-size: 0.85rem; font-weight: 700; }
 .block h3 { margin-top: 24px; }
+
+/* exercise figures */
+.motion { width: 100%; height: auto; display: block; color: var(--cat, var(--accent)); }
+.m-floor { stroke: var(--line); stroke-width: 2; stroke-linecap: round; }
+.m-limb, .m-head, .m-db, .m-band { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+.m-limb.faint { opacity: 0.45; }
+.m-db { stroke: var(--ink); }
+.m-band { stroke: var(--c-cardio); }
+
+.item { border-left: 5px solid var(--cat, var(--line)); }
+.item-head { grid-template-columns: 96px 1fr auto; column-gap: 12px; align-items: center; }
+.item-head .thumb { grid-row: 1 / span 2; background: var(--surface); border-radius: 10px; padding: 2px; }
+.item-head .item-name, .item-head .item-rx { grid-column: 2; }
+.item-body { padding: 0 14px 14px 14px; }
+.howto-fig { max-width: 320px; margin: 4px auto 10px; background: var(--surface); border-radius: 14px; padding: 4px; }
+.player-fig { max-width: 360px; width: 100%; margin: 0 auto; background: var(--surface); border-radius: 16px; padding: 6px; }
+.player.rest .player-fig { display: none; }

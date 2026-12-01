@@ -4,6 +4,7 @@ import { EX_BY_ID } from "@/lib/exercises";
 import { totalSeconds } from "@/lib/generator";
 import type { Block, Plan } from "@/lib/types";
 import { HowTo } from "./HowTo";
+import { Motion } from "./Motion";
 import { fmtTime, prescription } from "./format";
 
 const BLOCK_LABEL: Record<Block, string> = { warmup: "1. Warm-up", main: "2. Main workout", stretch: "3. Stretching" };
@@ -76,7 +77,7 @@ export function PlanView({
                 return (
                   <li key={it.uid} className="item" data-cat={ex.category}>
                     <button className="item-head" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : it.uid)}>
-                      <span className="swatch" />
+                      <span className="thumb"><Motion id={ex.id} /></span>
                       <span className="item-name">{ex.name}</span>
                       <span className="item-rx">{prescription(it)}</span>
                       <span className="item-more" aria-hidden>{isOpen ? "Hide" : "How to"}</span>

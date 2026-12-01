@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { CATEGORY_LABEL, EXERCISES } from "@/lib/exercises";
 import type { Category } from "@/lib/types";
 import { HowTo } from "./HowTo";
+import { Motion } from "./Motion";
 
 const CATS = Object.keys(CATEGORY_LABEL) as Category[];
 
@@ -27,7 +28,7 @@ export function Library() {
         {list.map((x) => (
           <li key={x.id} className="item" data-cat={x.category}>
             <button className="item-head" aria-expanded={open === x.id} onClick={() => setOpen(open === x.id ? null : x.id)}>
-              <span className="swatch" />
+              <span className="thumb"><Motion id={x.id} frame={0} /></span>
               <span className="item-name">{x.name}</span>
               <span className="item-rx">{x.parts.join(", ")}</span>
             </button>
