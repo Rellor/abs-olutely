@@ -1,11 +1,12 @@
 import { CATEGORY_LABEL, videoLink } from "@/lib/exercises";
 import type { Exercise } from "@/lib/types";
-import { Motion } from "./Motion";
+import { Motion, Tools } from "./Motion";
 
 export function HowTo({ ex }: { ex: Exercise }) {
   return (
     <div className="howto">
       <div className="howto-fig"><Motion id={ex.id} /></div>
+      <Tools id={ex.id} />
       <ol>
         {ex.steps.map((s, i) => (
           <li key={i}>{s}</li>

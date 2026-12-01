@@ -4,12 +4,22 @@
 // Keys: t torso, h head tilt, a/e near arm + elbow bend, A/E far arm, l/k near leg + knee bend, L/K far leg, j jump height.
 
 export type Pose = { t?: number; h?: number; a?: number; e?: number; A?: number; E?: number; l?: number; k?: number; L?: number; K?: number; j?: number };
-export type Prop = "db" | "band-h" | "band-f";
+export type Prop = "db" | "band-h" | "band-f" | "band-k" | "band-l" | "band-a" | "towel-a";
+export type Joint = "handN" | "footN" | "footF";
+export type Env =
+  | { k: "mat" }
+  | { k: "chair" | "step" | "bench"; at: Joint; f?: number }
+  | { k: "wall"; at?: Joint; x?: number; f?: number }
+  | { k: "door"; w: number };
 export interface Motion {
   /** "f" = seen from the front, otherwise from the side */
   v?: "f";
   frames: Pose[];
   prop?: Prop;
+  /** where an anchored band or towel is fixed (door, post) */
+  anchor?: [number, number];
+  /** things in the room: mat, chair, step, wall ... */
+  env?: Env[];
   /** seconds for one full loop */
   s?: number;
   /** stand the figure on its hip instead of its lowest point (sitting, lying) */
@@ -27,8 +37,8 @@ export interface Frame {
   head: Pt;
   armN: [Pt, Pt, Pt];
   armF: [Pt, Pt, Pt];
-  legN: [Pt, Pt, Pt];
-  legF: [Pt, Pt, Pt];
+  legN: [Pt, Pt, Pt, Pt];
+  legF: [Pt, Pt, Pt, Pt];
 }
 
 const add = (p: Pt, v: Pt): Pt => [p[0] + v[0], p[1] + v[1]];
@@ -42,7 +52,8 @@ export function solve(m: Motion, pose: Pose): Frame {
   const head = add(sh, [Math.sin(rad(p.t + p.h)) * 14, -Math.cos(rad(p.t + p.h)) * 14]);
   const UA = 19, FA = 17, TH = 26, SH = 26;
 
-  let armN: Frame["armN"], armF: Frame["armF"], legN: Frame["legN"], legF: Frame["legF"];
+  let armN: Frame["armN"], armF: Frame["armF"];
+  let legN: [Pt, Pt, Pt], legF: [Pt, Pt, Pt];
   if (front) {
     const side: Pt = [Math.cos(rad(p.t)) * 9, Math.sin(rad(p.t)) * 9];
     const shR = add(sh, side), shL: Pt = [sh[0] - side[0], sh[1] - side[1]];
@@ -64,16 +75,59 @@ export function solve(m: Motion, pose: Pose): Frame {
   }
 
   // stand on the floor (y = 118): lowest point, or the hip for sitting and lying
-  const all: Pt[] = [...armN, ...armF, ...legN, ...legF, head];
+  const toe = (leg: [Pt, Pt, Pt], ang: number, sign: number): Pt => [leg[2][0] + Math.cos(rad(ang)) * 7 * sign, leg[2][1] - Math.sin(rad(ang)) * 7];
+  const tN = toe(legN, p.l - p.k, 1), tF = toe(legF, p.L - p.K, front ? -1 : 1);
+  const lN: [Pt, Pt, Pt, Pt] = [...legN, tN], lF: [Pt, Pt, Pt, Pt] = [...legF, tF];
+  const all: Pt[] = [...armN, ...armF, ...lN, ...lF, head];
   const lowest = m.hip ? hip[1] + 4 : Math.max(...all.map((q) => q[1]));
   const dy = 118 - lowest - p.j;
   const mv = (q: Pt): Pt => [q[0], q[1] + dy];
   const mv3 = (a: [Pt, Pt, Pt]): [Pt, Pt, Pt] => [mv(a[0]), mv(a[1]), mv(a[2])];
-  return { torso: [mv(hip), mv(sh)], head: mv(head), armN: mv3(armN), armF: mv3(armF), legN: mv3(legN), legF: mv3(legF) };
+  const mv4 = (a: [Pt, Pt, Pt, Pt]): [Pt, Pt, Pt, Pt] => [mv(a[0]), mv(a[1]), mv(a[2]), mv(a[3])];
+  return { torso: [mv(hip), mv(sh)], head: mv(head), armN: mv3(armN), armF: mv3(armF), legN: mv4(lN), legF: mv4(lF) };
 }
 
 const f1 = (n: number) => Math.round(n * 10) / 10;
 export const line = (pts: Pt[]) => pts.map((q, i) => `${i ? "L" : "M"}${f1(q[0])} ${f1(q[1])}`).join(" ");
+
+export const jointOf = (f: Frame, j: Joint): Pt => (j === "handN" ? f.armN[2] : j === "footN" ? f.legN[2] : f.legF[2]);
+
+export interface Shape { kind: "mat" | "chair" | "step" | "bench" | "wall" | "door"; x: number; y: number; w?: number }
+
+export function shapesFor(m: Motion, frames: Frame[]): Shape[] {
+  const out: Shape[] = [];
+  const env: Env[] = [...(m.env ?? [])];
+  if (m.hip && !env.some((e) => e.k === "mat")) env.push({ k: "mat" });
+  for (const e of env) {
+    if (e.k === "mat") out.push({ kind: "mat", x: 100, y: 118 });
+    else if (e.k === "door") out.push({ kind: "door", x: 100, y: 10, w: e.w });
+    else if (e.k === "wall") {
+      const x = e.at ? jointOf(frames[Math.min(e.f ?? 0, frames.length - 1)], e.at)[0] + 4 : e.x ?? 150;
+      out.push({ kind: "wall", x, y: 8 });
+    } else {
+      const j = jointOf(frames[Math.min(e.f ?? 0, frames.length - 1)], e.at);
+      out.push({ kind: e.k, x: j[0], y: Math.min(j[1] + 3, 112) });
+    }
+  }
+  return out;
+}
+
+export function toolsFor(id: string): string[] {
+  const m = MOTIONS[id];
+  if (!m) return [];
+  const t: string[] = [];
+  if (m.prop === "db") t.push("Dumbbells");
+  if (m.prop?.startsWith("band")) t.push(m.prop === "band-a" ? "Resistance band (tied to a door or post)" : "Resistance band");
+  if (m.prop === "towel-a") t.push("Towel (looped round a door handle)");
+  for (const e of m.env ?? []) {
+    if (e.k === "chair") t.push("Sturdy chair");
+    if (e.k === "step") t.push("Step or bottom stair");
+    if (e.k === "bench") t.push("Bench or sturdy chair");
+    if (e.k === "wall") t.push("Wall");
+    if (e.k === "door") t.push("Door frame");
+  }
+  return Array.from(new Set(t));
+}
 
 // ---------- pose building blocks ----------
 const arms = (a: number, e = 0): Pose => ({ a, A: a, e, E: e });
@@ -109,11 +163,11 @@ export const MOTIONS: Record<string, Motion> = {
   "walking-lunge-reach": M([P(LUNGE, arms(170)), P(arms(170))], { s: 2.2 }),
   "worlds-greatest": M([P({ t: 42, l: 82, k: 82, L: -50, K: 0 }, arms(5)), P({ t: 42, l: 82, k: 82, L: -50, K: 0, a: 5, A: 175, E: 0, e: 0 })], { s: 2.4 }),
   inchworm: M([P({ t: 150 }, legs(0), arms(15)), PLANK], { s: 2.6 }),
-  "cat-cow": M([P({ t: 74, h: 28 }, legs(0, 75), arms(0)), P({ t: 100, h: -30 }, legs(0, 75), arms(0))], { s: 2.6 }),
+  "cat-cow": M([P({ t: 74, h: 28 }, legs(0, 75), arms(0)), P({ t: 100, h: -30 }, legs(0, 75), arms(0))], { s: 2.6, env: [{ k: "mat" }] }),
   "glute-bridge-warm": M([LYING, BRIDGE_UP], { hip: true, s: 2 }),
   "band-pull-apart-warm": M([P(arms(90, 0)), P(arms(90, 0), { a: 90, A: 90, e: 0 })], { v: "f", prop: "band-h", s: 1.6 }),
   "ankle-rocks": M([P({ t: 18, l: 22, k: 10, L: 0 }), P({ t: 6, l: 5, k: 4, L: 0 })], { s: 1.6 }),
-  "scap-pushups": M([PLANK, P(PLANK, { t: 66, a: 4 })], { s: 1.8 }),
+  "scap-pushups": M([PLANK, P(PLANK, { t: 66, a: 4 })], { s: 1.8, env: [{ k: "mat" }] }),
   "walking-spiderman": M([P({ t: 62, l: 80, k: 120, L: -62, K: 0 }, arms(0)), P({ t: 62, L: 80, K: 120, l: -62, k: 0 }, arms(0))], { s: 2 }),
   "wrist-circles": M([P(arms(75, 90)), P(arms(75, 40)), P(arms(75, 90))], { s: 1.6 }),
   "easy-jog": M([P({ l: 55, k: 90, a: -30, A: 50, e: 80, E: 80, j: 3 }), P({ L: 55, K: 90, A: -30, a: 50, E: 80, e: 80, j: 3 })], { s: 0.9 }),
@@ -175,38 +229,38 @@ export const MOTIONS: Record<string, Motion> = {
   // bodyweight
   "push-up": M([PLANK, PLANK_LOW], { s: 2 }),
   "knee-push-up": M([P({ t: 53, l: -53, k: 37, L: -53, K: 37 }, arms(0)), P({ t: 67, l: -67, k: 23, L: -67, K: 23, a: -70, e: 70, A: -70, E: 70 })], { s: 2 }),
-  "incline-push-up": M([P({ t: 35 }, legs(-35), arms(0)), P({ t: 46 }, legs(-46), { a: -70, e: 70, A: -70, E: 70 })], { s: 2 }),
+  "incline-push-up": M([P({ t: 35 }, legs(-35), arms(0)), P({ t: 46 }, legs(-46), { a: -70, e: 70, A: -70, E: 70 })], { s: 2, env: [{ k: "bench", at: "handN" }] }),
   "diamond-push-up": M([PLANK, PLANK_LOW], { s: 2 }),
   "pike-push-up": M([P({ t: 140 }, legs(-20), arms(12)), P({ t: 118 }, legs(-20), { a: -50, e: 60, A: -50, E: 60 })], { s: 2 }),
-  "chair-dips": M([P({ t: -8 }, legs(60, 20), arms(-15, 0)), P({ t: -8 }, legs(60, 20), { a: -50, e: 70, A: -50, E: 70 })], { s: 2 }),
+  "chair-dips": M([P({ t: -8 }, legs(60, 20), arms(-15, 0)), P({ t: -8 }, legs(60, 20), { a: -50, e: 70, A: -50, E: 70 })], { s: 2, env: [{ k: "chair", at: "handN" }] }),
   squat: M([P({}, arms(90)), SQUAT], { s: 2.2 }),
   "reverse-lunge": M([P({}), P(LUNGE)], { s: 2.2 }),
-  "bulgarian-bw": M([P({ t: 15, l: 80, k: 85, L: -30, K: 130 }, arms(40)), P({ t: 15, l: 60, k: 60, L: -30, K: 130 }, arms(40))], { s: 2.4 }),
+  "bulgarian-bw": M([P({ t: 15, l: 80, k: 85, L: -30, K: 130 }, arms(40)), P({ t: 15, l: 60, k: 60, L: -30, K: 130 }, arms(40))], { s: 2.4, env: [{ k: "bench", at: "footF" }] }),
   "glute-bridge": M([LYING, BRIDGE_UP], { hip: true, s: 2 }),
   "single-leg-bridge": M([P(LYING, { L: 118, K: 0 }), P(BRIDGE_UP, { L: 118, K: 0 })], { hip: true, s: 2.2 }),
-  "wall-sit": M([P({ t: 0, a: 90, A: 90, e: 0, E: 0 }, legs(88, 90)), P({ t: 0, a: 80, A: 80, e: 0, E: 0 }, legs(90, 91))], { s: 3 }),
-  plank: M([FOREARM_PLANK, P(FOREARM_PLANK, { t: 79 })], { s: 3 }),
+  "wall-sit": M([P({ t: 0, a: 90, A: 90, e: 0, E: 0 }, legs(88, 90)), P({ t: 0, a: 80, A: 80, e: 0, E: 0 }, legs(90, 91))], { s: 3, env: [{ k: "wall", x: 87 }] }),
+  plank: M([FOREARM_PLANK, P(FOREARM_PLANK, { t: 79 })], { s: 3, env: [{ k: "mat" }] }),
   "side-plank": M([SIDE_PLANK, P(SIDE_PLANK, { t: 76, A: 150 })], { v: "f", s: 3 }),
   "dead-bug": M([P({ t: -90 }, { l: 92, k: 92, L: 92, K: 92, a: 170, A: 170, e: 0, E: 0 }), P({ t: -90 }, { l: 92, k: 92, L: 150, K: 0, a: 170, A: 120, e: 0, E: 0 })], { hip: true, s: 2.2 }),
-  "bird-dog": M([P({ t: 90, h: 0 }, legs(0, 90), arms(0)), P({ t: 90, l: 0, k: 90, L: -90, K: 0, a: 0, A: 170, E: 0, e: 0 })], { s: 2.6 }),
+  "bird-dog": M([P({ t: 90, h: 0 }, legs(0, 90), arms(0)), P({ t: 90, l: 0, k: 90, L: -90, K: 0, a: 0, A: 170, E: 0, e: 0 })], { s: 2.6, env: [{ k: "mat" }] }),
   "bicycle-crunch": M([P({ t: -60, h: 20 }, { l: 120, k: 40, L: 160, K: 0, a: 150, e: 90, A: 150, E: 90 }), P({ t: -60, h: 20 }, { L: 120, K: 40, l: 160, k: 0, a: 150, e: 90, A: 150, E: 90 })], { hip: true, s: 1.4 }),
   superman: M([P({ t: -90 }, legs(-90, 0), arms(-170, 0)), P({ t: -100, h: 8 }, legs(-75, 0), arms(-165, 0))], { hip: true, s: 2 }),
   "calf-raise": M([P({}, arms(15)), P({ j: 6 }, arms(15))], { s: 1.6 }),
   "hollow-hold": M([P({ t: -75, h: 10 }, legs(110, 0), arms(-150, 0)), P({ t: -78, h: 10 }, legs(105, 0), arms(-155, 0))], { hip: true, s: 3 }),
-  "step-up": M([P({ l: 20, L: 0 }, arms(10)), P({ l: 60, k: 20, L: 0, a: 20, A: 20 })], { s: 2 }),
+  "step-up": M([P({ l: 20, L: 0 }, arms(10)), P({ l: 60, k: 20, L: 0, a: 20, A: 20 })], { s: 2, env: [{ k: "step", at: "footN", f: 1 }] }),
   "reverse-snow-angel": M([P({ t: -90 }, legs(-90, 0), arms(-175, 0)), P({ t: -100, h: 8 }, legs(-90, 0), arms(-30, 0))], { v: "f", hip: true, s: 2.4 }),
   "leg-raises": M([P({ t: -90 }, legs(95, 0), arms(0)), P({ t: -90 }, legs(165, 0), arms(0))], { hip: true, s: 2.2 }),
   "sumo-squat": M([P({}, arms(10)), P({ l: 42, L: 42, k: 42, K: 42, t: 0, a: 40, A: 40 })], { v: "f", s: 2.2 }),
   "curtsy-lunge": M([P({}, arms(60, 90)), P({ t: 5, l: 55, k: 70, L: -60, K: 70, a: 60, e: 90, A: 60, E: 90 })], { s: 2.4 }),
   "shoulder-taps": M([P(PLANK, { a: 0, A: 0 }), P(PLANK, { A: 90, E: 0 })], { s: 1.2 }),
-  "towel-row": M([P({ t: -25, l: -20 }, arms(90, 0)), P({ t: -25, l: -20 }, { a: 20, e: 120, A: 20, E: 120 })], { s: 2 }),
-  "russian-twist": M([P({ t: -45 }, legs(60, 90), { a: 70, A: 70, e: 0, E: 0 }), P({ t: -45 }, legs(60, 90), { a: 40, A: 40, e: 40, E: 40 })], { hip: true, s: 1.6 }),
+  "towel-row": M([P({ t: -22, l: -12 }, arms(88, 0)), P({ t: -22, l: -12 }, { a: -30, e: 110, A: -30, E: 110 })], { prop: "towel-a", anchor: [168, 62], s: 2 }),
+  "russian-twist": M([P({ t: -35 }, legs(125, 60), arms(78, 0)), P({ t: -35 }, legs(125, 60), { a: 40, A: 40, e: 40, E: 40 })], { hip: true, s: 1.6 }),
 
   // dumbbell
   "goblet-squat": M([P({}, arms(40, 120)), P({ t: 25, ...legs(92, 104), a: 40, A: 40, e: 120, E: 120 })], { prop: "db", s: 2.4 }),
   "db-rdl": M([P({}, arms(0, 0)), P({ t: 75 }, legs(15, 12), arms(0, 0))], { prop: "db", s: 2.4 }),
   "db-reverse-lunge": M([P({}, arms(0)), P(LUNGE, arms(0))], { prop: "db", s: 2.4 }),
-  "db-bulgarian": M([P({ t: 10, l: 80, k: 85, L: -30, K: 130 }, arms(0)), P({ t: 10, l: 60, k: 60, L: -30, K: 130 }, arms(0))], { prop: "db", s: 2.4 }),
+  "db-bulgarian": M([P({ t: 10, l: 80, k: 85, L: -30, K: 130 }, arms(0)), P({ t: 10, l: 60, k: 60, L: -30, K: 130 }, arms(0))], { prop: "db", s: 2.4, env: [{ k: "bench", at: "footF" }] }),
   "db-floor-press": M([P({ t: -90 }, legs(122, 92), { a: 100, e: -80, A: 100, E: -80 }), P({ t: -90 }, legs(122, 92), arms(170))], { prop: "db", hip: true, s: 2.2 }),
   "db-floor-fly": M([P({ t: -90 }, legs(122, 92), arms(170)), P({ t: -90 }, legs(122, 92), arms(95))], { v: "f", prop: "db", hip: true, s: 2.2 }),
   "db-one-arm-row": M([P({ t: 80 }, legs(20, 10), { a: 0, e: 0, A: 0 }), P({ t: 80 }, legs(20, 10), { a: -40, e: 100, A: 0 })], { prop: "db", s: 2 }),
@@ -224,7 +278,7 @@ export const MOTIONS: Record<string, Motion> = {
   "db-shrug": M([P(arms(2)), P(arms(10), { t: 0, h: 0 })], { v: "f", prop: "db", s: 1.4 }),
   thruster: M([P(SQUAT, { a: 40, A: 40, e: 120, E: 120 }), P({ a: 170, A: 170, e: 0, E: 0 })], { prop: "db", s: 2 }),
   "db-swing": M([P({ t: 55 }, legs(35, 45), arms(10)), P({ t: 0 }, arms(95))], { prop: "db", s: 1.4 }),
-  "db-russian-twist": M([P({ t: -45 }, legs(60, 90), { a: 70, A: 70, e: 0, E: 0 }), P({ t: -45 }, legs(60, 90), { a: 40, A: 40, e: 40, E: 40 })], { prop: "db", hip: true, s: 1.6 }),
+  "db-russian-twist": M([P({ t: -35 }, legs(125, 60), arms(78, 0)), P({ t: -35 }, legs(125, 60), { a: 40, A: 40, e: 40, E: 40 })], { prop: "db", hip: true, s: 1.6 }),
   "db-side-bend": M([P({ t: -14 }, arms(0)), P({ t: 14 }, arms(0))], { v: "f", prop: "db", s: 2 }),
   "farmers-carry": M([P({ l: 20, L: -15 }, arms(0)), P({ l: -15, L: 20 }, arms(0))], { prop: "db", s: 1.2 }),
   "db-halo": M([P(arms(60, 130)), P(arms(150, 130))], { v: "f", prop: "db", s: 2.4 }),
@@ -233,30 +287,30 @@ export const MOTIONS: Record<string, Motion> = {
   "db-hip-thrust": M([P({ t: -70 }, legs(40, 70), arms(80, 0)), P({ t: -88, h: 0 }, legs(88, 88), arms(80, 0))], { prop: "db", hip: true, s: 2.2 }),
   "db-woodchop": M([P({ t: -10 }, arms(160), legs(20, 20)), P({ t: 40 }, arms(30), legs(40, 40))], { prop: "db", s: 1.6 }),
   "curl-press": M([P(arms(5)), P(arms(10, 140)), P(arms(170))], { prop: "db", s: 2.4 }),
-  "db-step-up": M([P({ l: 20, L: 0 }, arms(0)), P({ l: 60, k: 20, L: 0, a: 0, A: 0 })], { prop: "db", s: 2 }),
+  "db-step-up": M([P({ l: 20, L: 0 }, arms(0)), P({ l: 60, k: 20, L: 0, a: 0, A: 0 })], { prop: "db", s: 2, env: [{ k: "step", at: "footN", f: 1 }] }),
 
   // band
   "band-pull-apart": M([P(arms(90)), P(arms(90), { e: 0 })], { v: "f", prop: "band-h", s: 1.8 }),
-  "band-row": M([P({ t: 70 }, legs(15, 15), arms(0)), P({ t: 70 }, legs(15, 15), { a: -35, e: 95, A: -35, E: 95 })], { prop: "band-f", s: 2 }),
-  "band-pulldown": M([P(arms(170)), P({ a: 40, e: 90, A: 40, E: 90 })], { v: "f", prop: "band-h", s: 2 }),
-  "band-chest-press": M([P(arms(60, 110)), P(arms(92, 0))], { prop: "band-h", s: 2 }),
+  "band-row": M([P({ t: 12 }, legs(8, 8), arms(88, 0)), P({ t: 12 }, legs(8, 8), { a: -30, e: 110, A: -30, E: 110 })], { prop: "band-a", anchor: [168, 62], s: 2 }),
+  "band-pulldown": M([P(arms(170)), P({ a: 40, e: 90, A: 40, E: 90 })], { v: "f", prop: "band-a", s: 2, anchor: [100, 4] }),
+  "band-chest-press": M([P(arms(60, 110)), P(arms(92, 0))], { prop: "band-a", s: 2, anchor: [30, 62] }),
   "band-push-up": M([PLANK, PLANK_LOW], { prop: "band-h", s: 2 }),
   "band-oh-press": M([P({}, { a: 40, e: 100, A: 40, E: 100 }), P(arms(170))], { v: "f", prop: "band-f", s: 2 }),
   "band-lat-raise": M([P(arms(8)), P(arms(85))], { v: "f", prop: "band-f", s: 2 }),
   "band-curl": M([P(arms(5)), P(arms(10, 140))], { prop: "band-f", s: 1.8 }),
-  "band-tri-ext": M([P({ t: 25 }, { a: 20, e: 100, A: 20, E: 100 }), P({ t: 25 }, arms(-10, 0))], { prop: "band-h", s: 2 }),
-  "band-face-pull": M([P(arms(92, 0)), P({ a: 95, e: 110, A: 95, E: 110 })], { prop: "band-h", s: 2 }),
+  "band-tri-ext": M([P({ t: 25 }, { a: 20, e: 100, A: 20, E: 100 }), P({ t: 25 }, arms(-10, 0))], { prop: "band-a", s: 2, anchor: [60, 4] }),
+  "band-face-pull": M([P(arms(92, 0)), P({ a: 95, e: 110, A: 95, E: 110 })], { prop: "band-a", s: 2, anchor: [168, 50] }),
   "band-squat": M([P(arms(90, 90)), P(SQUAT, { a: 70, e: 90, A: 70, E: 90 })], { prop: "band-f", s: 2.4 }),
   "band-good-morning": M([P({}, arms(60, 110)), P({ t: 65 }, legs(12, 12), arms(60, 110))], { prop: "band-f", s: 2.4 }),
-  "band-bridge": M([LYING, BRIDGE_UP], { prop: "band-f", hip: true, s: 2 }),
-  "band-lateral-walk": M([P({ t: 5, l: 28, k: 40, L: 4, K: 40, a: 40, A: 40 }), P({ t: 5, l: 6, k: 40, L: 6, K: 40, a: 40, A: 40 })], { v: "f", prop: "band-f", s: 1.4 }),
-  "band-clamshell": M([P({ t: 90 }, { l: 60, k: 110, L: 60, K: 110, a: 20, A: 20, e: 40, E: 40 }), P({ t: 90 }, { l: 60, k: 110, L: 100, K: 120, a: 20, A: 20, e: 40, E: 40 })], { prop: "band-f", hip: true, s: 2 }),
-  "band-kickback": M([P({ t: 80 }, { l: 20, k: 80, L: 0, K: 90, a: 0, A: 0 }), P({ t: 80 }, { l: -55, k: 15, L: 0, K: 90, a: 0, A: 0 })], { prop: "band-f", s: 2 }),
+  "band-bridge": M([LYING, BRIDGE_UP], { prop: "band-k", hip: true, s: 2 }),
+  "band-lateral-walk": M([P({ t: 5, l: 28, k: 40, L: 4, K: 40, a: 40, A: 40 }), P({ t: 5, l: 6, k: 40, L: 6, K: 40, a: 40, A: 40 })], { v: "f", prop: "band-l", s: 1.4 }),
+  "band-clamshell": M([P({ t: 90 }, { l: 60, k: 110, L: 60, K: 110, a: 20, A: 20, e: 40, E: 40 }), P({ t: 90 }, { l: 60, k: 110, L: 100, K: 120, a: 20, A: 20, e: 40, E: 40 })], { prop: "band-k", hip: true, s: 2 }),
+  "band-kickback": M([P({ t: 80 }, { l: 20, k: 80, L: 0, K: 90, a: 0, A: 0 }), P({ t: 80 }, { l: -55, k: 15, L: 0, K: 90, a: 0, A: 0 })], { prop: "band-l", s: 2, env: [{ k: "mat" }] }),
   "band-deadlift": M([P({}, arms(0)), P({ t: 70 }, legs(15, 15), arms(0))], { prop: "band-f", s: 2.4 }),
-  "pallof-press": M([P({}, arms(40, 120)), P(arms(92, 0))], { prop: "band-h", s: 2.4 }),
+  "pallof-press": M([P({}, arms(40, 120)), P(arms(92, 0))], { prop: "band-a", s: 2.4, anchor: [30, 66] }),
   "band-upright-row": M([P(arms(2)), P({ a: 60, e: 120, A: 60, E: 120 })], { prop: "band-f", s: 2 }),
   "band-split-squat": M([P({ t: 0, l: 70, k: 70, L: -30, K: 40 }, { a: 10, A: 10 }), P({ t: 0, l: 85, k: 85, L: -30, K: 100 }, { a: 10, A: 10 })], { prop: "band-f", s: 2.4 }),
-  "band-fire-hydrant": M([P({ t: 90 }, { l: 0, k: 90, L: 0, K: 90, a: 0, A: 0 }), P({ t: 90 }, { l: 0, k: 90, L: 70, K: 90, a: 0, A: 0 })], { v: "f", prop: "band-f", s: 2 }),
+  "band-fire-hydrant": M([P({ t: 90 }, { l: 0, k: 90, L: 0, K: 90, a: 0, A: 0 }), P({ t: 90 }, { l: 0, k: 90, L: 70, K: 90, a: 0, A: 0 })], { v: "f", prop: "band-k", s: 2, env: [{ k: "mat" }] }),
 
   // stretch
   "quad-stretch": M([P({ l: -5, k: 130, a: -45, e: 27 }), P({ l: -8, k: 138, a: -48, e: 25 })], { s: 3 }),
@@ -267,14 +321,14 @@ export const MOTIONS: Record<string, Motion> = {
   cobra: M([P({ t: 80 }, legs(-90, 0), { a: -20, e: 20, A: -20, E: 20 }), P({ t: 45, h: -10 }, legs(-90, 0), { a: -30, e: 30, A: -30, E: 30 })], { hip: true, s: 3 }),
   "cross-shoulder": M([P({ a: -85, e: 0, A: 55, E: 70 }), P({ a: -90, e: 0, A: 60, E: 80 })], { v: "f", s: 3 }),
   "tricep-stretch": M([P({ a: 170, e: -150, A: 120, E: -70 }), P({ a: 172, e: -155, A: 125, E: -80 })], { s: 3 }),
-  "doorway-chest": M([P({ t: 0 }, { a: 80, e: 80, A: 80, E: 80 }), P({ t: 8 }, { a: 80, e: 80, A: 80, E: 80 })], { v: "f", s: 3 }),
-  "calf-stretch": M([P({ t: 18, l: -22, L: 35, K: 50, a: 100, A: 100, e: 0, E: 0 }), P({ t: 26, l: -26, L: 38, K: 55, a: 100, A: 100, e: 0, E: 0 })], { s: 3 }),
+  "doorway-chest": M([P({ t: 0 }, { a: 80, e: 80, A: 80, E: 80 }), P({ t: 8 }, { a: 80, e: 80, A: 80, E: 80 })], { v: "f", s: 3, env: [{ k: "door", w: 30 }] }),
+  "calf-stretch": M([P({ t: 18, l: -22, L: 35, K: 50, a: 100, A: 100, e: 0, E: 0 }), P({ t: 26, l: -26, L: 38, K: 55, a: 100, A: 100, e: 0, E: 0 })], { s: 3, env: [{ k: "wall", at: "handN" }] }),
   butterfly: M([P({ t: 10 }, { l: 85, k: 175, L: 85, K: 175, a: 30, A: 30, e: 20, E: 20 }), P({ t: 45 }, { l: 85, k: 175, L: 85, K: 175, a: 40, A: 40, e: 20, E: 20 })], { v: "f", hip: true, s: 3 }),
   "spinal-twist": M([P({ t: -90 }, { l: 100, k: 90, L: 100, K: 90, a: 90, A: 90, e: 0, E: 0 }), P({ t: -90 }, { l: 130, k: 90, L: 130, K: 90, a: 90, A: 90, e: 0, E: 0 })], { v: "f", hip: true, s: 3 }),
   "neck-stretch": M([P({ h: -5 }, arms(5)), P({ h: -45 }, arms(5))], { v: "f", s: 3 }),
   "forward-fold": M([P({ t: 20 }, arms(10)), P({ t: 150 }, arms(5))], { s: 3 }),
-  "thread-needle": M([P({ t: 90 }, legs(0, 90), { a: 0, A: 0 }), P({ t: 104, h: 22 }, legs(0, 90), { a: 20, e: 0, A: 0 })], { s: 3 }),
-  "biceps-wall": M([P({ t: 0 }, { a: 90, e: 0, A: 0 }), P({ t: 10 }, { a: 90, e: 0, A: 0 })], { s: 3 }),
+  "thread-needle": M([P({ t: 90 }, legs(0, 90), { a: 0, A: 0 }), P({ t: 104, h: 22 }, legs(0, 90), { a: 20, e: 0, A: 0 })], { s: 3, env: [{ k: "mat" }] }),
+  "biceps-wall": M([P({ t: 0 }, { a: 90, e: 0, A: 0 }), P({ t: 10 }, { a: 90, e: 0, A: 0 })], { s: 3, env: [{ k: "wall", at: "handN" }] }),
   "happy-baby": M([P({ t: -90 }, { l: 150, k: 100, L: 150, K: 100, a: 130, A: 130, e: 0, E: 0 }), P({ t: -90 }, { l: 160, k: 100, L: 160, K: 100, a: 135, A: 135, e: 0, E: 0 })], { v: "f", hip: true, s: 3 }),
   "standing-side-bend": M([P({ t: 0 }, arms(170)), P({ t: 22 }, arms(170))], { v: "f", s: 3 }),
   pigeon: M([P({ t: 15 }, { l: 85, k: 150, L: -90, K: 0, a: 20, A: 20, e: 0, E: 0 }), P({ t: 60 }, { l: 85, k: 150, L: -90, K: 0, a: 60, A: 60, e: 0, E: 0 })], { hip: true, s: 3 }),

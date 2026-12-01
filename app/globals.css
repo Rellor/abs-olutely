@@ -268,12 +268,19 @@ button { cursor: pointer; }
 .motion { width: 100%; height: auto; display: block; color: var(--cat, var(--accent)); }
 .m-floor { stroke: var(--line); stroke-width: 2; stroke-linecap: round; }
 .m-limb, .m-head, .m-db, .m-band { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
-.m-limb.faint { opacity: 0.45; }
+.m-limb.faint { opacity: 0.5; }
 .m-db { stroke: var(--ink); }
-.m-band { stroke: var(--c-cardio); }
+.m-band { stroke: #e0483f; }
+.m-towel { stroke: var(--muted); }
+.m-ghost { fill: none; stroke: currentColor; opacity: 0.16; stroke-linecap: round; stroke-linejoin: round; }
+.m-mat { fill: color-mix(in srgb, var(--cat, var(--accent)) 35%, transparent); }
+.m-furn { fill: none; stroke: var(--muted); stroke-linecap: round; }
+.m-block { fill: color-mix(in srgb, var(--muted) 40%, transparent); stroke: var(--muted); stroke-width: 1.5; }
+.tools { margin: 6px 0 4px; font-size: 0.9rem; color: var(--muted); text-align: center; }
+.tools strong { color: var(--ink); }
 
 .item { border-left: 5px solid var(--cat, var(--line)); }
-.item-head { grid-template-columns: 96px 1fr auto; column-gap: 12px; align-items: center; }
+.item-head { grid-template-columns: 112px 1fr auto; column-gap: 12px; align-items: center; }
 .item-head .thumb { grid-row: 1 / span 2; background: var(--surface); border-radius: 10px; padding: 2px; }
 .item-head .item-name, .item-head .item-rx { grid-column: 2; }
 .item-body { padding: 0 14px 14px 14px; }
