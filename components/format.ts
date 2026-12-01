@@ -9,11 +9,11 @@ export const fmtTime = (s: number) => {
 
 export function prescription(item: PlanItem) {
   const ex = EX_BY_ID[item.exId];
-  const side = ex?.perSide ? " each side" : "";
-  const work = item.seconds ? `${item.seconds} s` : `${item.reps} reps`;
-  const parts = [item.sets > 1 ? `${item.sets} × ${work}${side}` : `${work}${side}`];
+  const side = ex?.perSide ? ", each side" : "";
+  const work = item.seconds ? `${item.seconds} seconds` : `${item.reps} reps`;
+  const parts = [item.sets > 1 ? `${item.sets} sets of ${work}${side}` : `${work}${side}`];
   if (item.weightKg) parts.push(`${item.weightKg} kg`);
   if (item.band) parts.push(`${item.band} band`);
-  if (item.rest && item.sets > 1) parts.push(`${item.rest} s rest`);
-  return parts.join(", ");
+  if (item.rest && item.sets > 1) parts.push(`rest ${item.rest} s between`);
+  return parts.join(" · ");
 }

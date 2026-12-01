@@ -4,23 +4,25 @@ import { EXERCISES } from "@/lib/exercises";
 import { matchCount } from "@/lib/generator";
 import type { Config, Focus, Intensity } from "@/lib/types";
 
-const FOCUS: { v: Focus; label: string }[] = [
-  { v: "full", label: "Full body" },
+export const FOCUS: { v: Focus; label: string }[] = [
+  { v: "full", label: "Whole body" },
   { v: "upper", label: "Upper body" },
   { v: "lower", label: "Lower body" },
-  { v: "core", label: "Core" },
+  { v: "core", label: "Belly (core)" },
   { v: "arms", label: "Arms" },
   { v: "chest", label: "Chest" },
   { v: "back", label: "Back" },
   { v: "shoulders", label: "Shoulders" },
-  { v: "legs", label: "Legs & glutes" },
+  { v: "legs", label: "Legs & bum" },
 ];
 
-const INTENSITY: { v: Intensity; label: string; hint: string }[] = [
-  { v: 1, label: "Easy", hint: "Light weights, no jumping, longer rests" },
-  { v: 2, label: "Moderate", hint: "Medium weights, steady pace" },
+export const INTENSITY: { v: Intensity; label: string; hint: string }[] = [
+  { v: 1, label: "Easy", hint: "Light weights, no jumping, long rests" },
+  { v: 2, label: "Medium", hint: "Steady pace, medium weights" },
   { v: 3, label: "Hard", hint: "Heavier weights, more sets, short rests" },
 ];
+
+const TIMES = [15, 20, 30, 45, 60, 90];
 
 function Toggle({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
@@ -30,7 +32,29 @@ function Toggle({ on, onClick, children }: { on: boolean; onClick: () => void; c
   );
 }
 
-export function Configurator({ cfg, set }: { cfg: Config; set: (c: Config) => void }) {
+function Kind({ on, onClick, title, hint }: { on: boolean; onClick: () => void; title: string; hint: string }) {
+  return (
+    <button type="button" className={`kind ${on ? "on" : ""}`} aria-pressed={on} onClick={onClick}>
+      <span className="kind-name">{title}</span>
+      <span className="kind-hint">{hint}</span>
+    </button>
+  );
+}
+
+function Step({ n, title, sub, children }: { n: number; title: string; sub?: string; children: React.ReactNode }) {
+  return (
+    <fieldset className="step">
+      <legend>
+        <span className="step-num" aria-hidden>{n}</span>
+        {title}
+      </legend>
+      {sub && <p className="hint step-sub">{sub}</p>}
+      {children}
+    </fieldset>
+  );
+}
+
+export function Configurator({ cfg, set, onMake }: { cfg: Config; set: (c: Config) => void; onMake: () => void }) {
   const [term, setTerm] = useState("");
   const up = (patch: Partial<Config>) => set({ ...cfg, ...patch });
 
@@ -49,41 +73,28 @@ export function Configurator({ cfg, set }: { cfg: Config; set: (c: Config) => vo
   };
 
   const noKind = !cfg.strength && !cfg.cardio && !cfg.dance;
+  const byWeight = cfg.loadMode === "weight";
 
   return (
-    <form className="config" onSubmit={(e) => e.preventDefault()}>
-      <fieldset>
-        <legend>How long</legend>
-        <div className="duration">
-          <input
-            type="range"
-            min={10}
-            max={90}
-            step={5}
-            value={cfg.minutes}
-            onChange={(e) => up({ minutes: Number(e.target.value) })}
-            aria-label="Workout length in minutes"
-          />
-          <output>{cfg.minutes} min</output>
-        </div>
-      </fieldset>
-
-      <fieldset>
-        <legend>What kind of session</legend>
+    <form className="config" onSubmit={(e) => { e.preventDefault(); onMake(); }}>
+      <Step n={1} title="How much time do you have?">
         <div className="chips">
-          <Toggle on={cfg.strength} onClick={() => up({ strength: !cfg.strength })}>Strength</Toggle>
-          <Toggle on={cfg.cardio} onClick={() => up({ cardio: !cfg.cardio })}>Cardio</Toggle>
-          <Toggle on={cfg.dance} onClick={() => up({ dance: !cfg.dance })}>Dance</Toggle>
+          {TIMES.map((m) => (
+            <Toggle key={m} on={cfg.minutes === m} onClick={() => up({ minutes: m })}>{m} min</Toggle>
+          ))}
         </div>
-        {noKind && <p className="hint">Pick at least one. Strength is used until you do.</p>}
-        <div className="chips">
-          <Toggle on={cfg.warmup} onClick={() => up({ warmup: !cfg.warmup })}>Warm-up first</Toggle>
-          <Toggle on={cfg.stretch} onClick={() => up({ stretch: !cfg.stretch })}>Stretch at the end</Toggle>
-        </div>
-      </fieldset>
+      </Step>
 
-      <fieldset>
-        <legend>Body parts</legend>
+      <Step n={2} title="What do you feel like doing?" sub="Pick one or more.">
+        <div className="kinds">
+          <Kind on={cfg.strength} onClick={() => up({ strength: !cfg.strength })} title="Strength" hint="Get stronger" />
+          <Kind on={cfg.cardio} onClick={() => up({ cardio: !cfg.cardio })} title="Cardio" hint="Get your heart going" />
+          <Kind on={cfg.dance} onClick={() => up({ dance: !cfg.dance })} title="Dance" hint="Move to the music" />
+        </div>
+        {noKind && <p className="hint">Nothing picked, so we’ll use Strength.</p>}
+      </Step>
+
+      <Step n={3} title="Which body parts?" sub="Pick one or more, or leave it on whole body.">
         <div className="chips">
           {FOCUS.map((f) => (
             <Toggle key={f.v} on={cfg.focus.includes(f.v)} onClick={() => toggleFocus(f.v)}>
@@ -91,29 +102,17 @@ export function Configurator({ cfg, set }: { cfg: Config; set: (c: Config) => vo
             </Toggle>
           ))}
         </div>
-      </fieldset>
+      </Step>
 
-      <fieldset>
-        <legend>Tools you have</legend>
+      <Step n={4} title="What equipment do you have?" sub="No equipment? Leave both off. You’ll still get a full workout.">
         <div className="chips">
           <Toggle on={cfg.dumbbells} onClick={() => up({ dumbbells: !cfg.dumbbells })}>Dumbbells</Toggle>
           <Toggle on={cfg.band} onClick={() => up({ band: !cfg.band })}>Resistance band</Toggle>
-          <Toggle on={cfg.lowImpact} onClick={() => up({ lowImpact: !cfg.lowImpact })}>No jumping</Toggle>
         </div>
-        <p className="hint">Exercises without tools are always included.</p>
-      </fieldset>
+      </Step>
 
-      <fieldset>
-        <legend>How hard</legend>
-        <div className="segmented" role="radiogroup" aria-label="Set difficulty by">
-          <button type="button" role="radio" aria-checked={cfg.loadMode === "intensity"} className={cfg.loadMode === "intensity" ? "on" : ""} onClick={() => up({ loadMode: "intensity" })}>
-            By intensity
-          </button>
-          <button type="button" role="radio" aria-checked={cfg.loadMode === "weight"} className={cfg.loadMode === "weight" ? "on" : ""} onClick={() => up({ loadMode: "weight" })}>
-            By max weight
-          </button>
-        </div>
-        {cfg.loadMode === "intensity" ? (
+      {!byWeight && (
+        <Step n={5} title="How hard should it be?">
           <div className="intensity">
             {INTENSITY.map((x) => (
               <button
@@ -128,60 +127,88 @@ export function Configurator({ cfg, set }: { cfg: Config; set: (c: Config) => vo
               </button>
             ))}
           </div>
-        ) : (
-          <label className="weight">
-            <span>Heaviest dumbbell (kg, per hand)</span>
-            <input
-              type="number"
-              min={1}
-              max={60}
-              step={0.5}
-              value={cfg.maxWeight}
-              onChange={(e) => up({ maxWeight: Math.max(1, Number(e.target.value) || 1) })}
-            />
-            {!cfg.dumbbells && <span className="hint">Turn on dumbbells above to use this.</span>}
-          </label>
-        )}
-      </fieldset>
+        </Step>
+      )}
 
-      <fieldset>
-        <legend>Exercises to skip</legend>
-        <div className="exclude">
-          <input
-            list="exercise-names"
-            value={term}
-            placeholder="e.g. push-ups or burpee"
-            onChange={(e) => setTerm(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                addExcluded();
-              }
-            }}
-            aria-label="Exercise to skip"
-          />
-          <button type="button" className="btn small" onClick={addExcluded}>Skip it</button>
-          <datalist id="exercise-names">
-            {EXERCISES.map((x) => (
-              <option key={x.id} value={x.name} />
-            ))}
-          </datalist>
+      <details className="more">
+        <summary>More options</summary>
+        <div className="more-body">
+          <div className="opt">
+            <p className="opt-title">Extras</p>
+            <div className="chips">
+              <Toggle on={cfg.warmup} onClick={() => up({ warmup: !cfg.warmup })}>Start with a warm-up</Toggle>
+              <Toggle on={cfg.stretch} onClick={() => up({ stretch: !cfg.stretch })}>End with stretching</Toggle>
+              <Toggle on={cfg.lowImpact} onClick={() => up({ lowImpact: !cfg.lowImpact })}>No jumping</Toggle>
+            </div>
+          </div>
+
+          <div className="opt">
+            <p className="opt-title">Pick weights yourself</p>
+            <div className="chips">
+              <Toggle on={byWeight} onClick={() => up({ loadMode: byWeight ? "intensity" : "weight" })}>
+                Use my heaviest dumbbell instead of Easy / Medium / Hard
+              </Toggle>
+            </div>
+            {byWeight && (
+              <label className="weight">
+                <span>Heaviest dumbbell, in kg (one hand)</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={60}
+                  step={0.5}
+                  value={cfg.maxWeight}
+                  onChange={(e) => up({ maxWeight: Math.max(1, Number(e.target.value) || 1) })}
+                />
+                {!cfg.dumbbells && <span className="hint">Turn on Dumbbells in step 4 to use this.</span>}
+              </label>
+            )}
+          </div>
+
+          <div className="opt">
+            <p className="opt-title">Exercises you never want</p>
+            <div className="exclude">
+              <input
+                list="exercise-names"
+                value={term}
+                placeholder="Type a name, like burpee"
+                onChange={(e) => setTerm(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    addExcluded();
+                  }
+                }}
+                aria-label="Exercise to skip"
+              />
+              <button type="button" className="btn small" onClick={addExcluded}>Add</button>
+              <datalist id="exercise-names">
+                {EXERCISES.map((x) => (
+                  <option key={x.id} value={x.name} />
+                ))}
+              </datalist>
+            </div>
+            {cfg.excluded.length > 0 && (
+              <ul className="excluded">
+                {cfg.excluded.map((t) => (
+                  <li key={t}>
+                    <span>
+                      {t} <small>({matchCount(t)} hidden)</small>
+                    </span>
+                    <button type="button" aria-label={`Allow ${t} again`} onClick={() => up({ excluded: cfg.excluded.filter((x) => x !== t) })}>
+                      ×
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
-        {cfg.excluded.length > 0 && (
-          <ul className="excluded">
-            {cfg.excluded.map((t) => (
-              <li key={t}>
-                <span>
-                  {t} <small>({matchCount(t)} skipped)</small>
-                </span>
-                <button type="button" aria-label={`Allow ${t} again`} onClick={() => up({ excluded: cfg.excluded.filter((x) => x !== t) })}>
-                  ×
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </fieldset>
+      </details>
+
+      <div className="cta">
+        <button type="submit" className="btn primary big">Make my workout</button>
+      </div>
     </form>
   );
 }

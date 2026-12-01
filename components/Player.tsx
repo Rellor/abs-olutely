@@ -78,7 +78,7 @@ export function Player({ plan, onClose }: { plan: Plan; onClose: () => void }) {
       <div className="player done">
         <h2>Workout done</h2>
         <p>Did you crush it? Abs-olutely. Drink some water.</p>
-        <button className="btn" onClick={onClose}>Back to plan</button>
+        <button className="btn" onClick={onClose}>Back to my workout</button>
       </div>
     );
   }
@@ -88,20 +88,20 @@ export function Player({ plan, onClose }: { plan: Plan; onClose: () => void }) {
   return (
     <div className={`player ${step.kind}`} data-cat={ex?.category}>
       <div className="player-top">
-        <button className="btn small ghost" onClick={onClose}>Stop</button>
-        <span>{i + 1} / {steps.length}</span>
+        <button className="btn small ghost" onClick={() => confirm("Stop this workout?") && onClose()}>Stop workout</button>
+        <span>Step {i + 1} of {steps.length}</span>
       </div>
       <div className="progress"><span style={{ width: `${progress}%` }} /></div>
       <p className="player-detail">{step.detail}</p>
       <h2 className="player-name">{step.label}</h2>
       <div className="player-count" aria-live="polite">
         {step.seconds != null ? `${left ?? step.seconds}` : `${step.reps}`}
-        <small>{step.seconds != null ? "seconds" : "reps"}</small>
+        <small>{step.seconds != null ? "seconds left" : "reps"}</small>
       </div>
       <div className="player-controls">
         <button className="btn ghost" onClick={() => go(i - 1)} disabled={i === 0}>Back</button>
         {step.seconds != null ? (
-          <button className="btn primary" onClick={() => setRunning((r) => !r)}>{running ? "Pause" : "Start"}</button>
+          <button className="btn primary" onClick={() => setRunning((r) => !r)}>{running ? "Pause" : i === 0 && !running ? "Start timer" : "Resume"}</button>
         ) : (
           <button className="btn primary" onClick={() => { go(i + 1); setRunning(true); }}>Done</button>
         )}

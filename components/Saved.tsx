@@ -16,7 +16,7 @@ export function Saved({
 }) {
   const [open, setOpen] = useState<string | null>(null);
   if (!plans.length) {
-    return <p className="empty">Nothing saved yet. Plan a workout you like and tap “Save workout”.</p>;
+    return <p className="empty">No saved workouts yet. Make a workout you like, then tap “Save this workout”.</p>;
   }
   return (
     <ul className="saved">
@@ -31,9 +31,9 @@ export function Saved({
           <p className="saved-date">Saved {new Date(p.createdAt).toLocaleDateString()}</p>
           <Timeline plan={p} />
           <div className="item-actions">
-            <button className="btn primary small" onClick={() => onStart(p)}>Start</button>
+            <button className="btn primary small" onClick={() => onStart(p)}>Start workout</button>
             <button className="btn small" onClick={() => setOpen(open === p.id ? null : p.id)}>
-              {open === p.id ? "Hide exercises" : "Show exercises"}
+              {open === p.id ? "Hide exercises" : "See exercises"}
             </button>
             <button className="btn small ghost" onClick={() => confirm("Delete this workout?") && onDelete(p.id)}>Delete</button>
           </div>
